@@ -3,21 +3,26 @@ package droplan.server;
 import droplan.protocol.ChatMessage;
 import droplan.protocol.MessageType;
 import droplan.protocol.ProtocolCodec;
+import droplan.app.command.RoomCommand;
+import droplan.app.command.RoomCommandParser;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.util.Optional;
 
 public class ClientHandler implements Runnable {
     private final Socket socket;
     private final ChatRoom room;
+    private final RoomCommandParser commandParser;
     private volatile PrintWriter clientOut;
 
     public ClientHandler(Socket socket, ChatRoom room) {
         this.socket = socket;
         this.room = room;
+        this.commandParser = new RoomCommandParser();
     }
 
     @Override
@@ -60,8 +65,16 @@ public class ClientHandler implements Runnable {
                 }
 
                 if (incoming.getType() == MessageType.CHAT) {
-                    ChatMessage chatMessage = new ChatMessage(MessageType.CHAT, participantName, incoming.getText());
-                    room.broadcast(ProtocolCodec.encode(chatMessage));
+                    Optional<RoomCommand> command = commandParser.parse(incoming.getText());
+                    if (command.isPresent()) {
+                        command.get().execute(participant, room);
+                    } else {
+                        ChatMessage chatMessage = new ChatMessage(
+                                MessageType.CHAT,
+                                participantName,
+                                incoming.getText());
+                        room.broadcast(ProtocolCodec.encode(chatMessage));
+                    }
                 } else {
                     System.out.println("Ignoring unexpected message type: " + incoming.getType());
                 }
