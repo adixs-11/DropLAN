@@ -60,8 +60,7 @@ public class ClientHandler implements Runnable {
                 }
 
                 if (incoming.getType() == MessageType.CHAT) {
-                    ChatMessage chatMessage = new ChatMessage(
-                            MessageType.CHAT, participantName, incoming.getText());
+                    ChatMessage chatMessage = new ChatMessage(MessageType.CHAT, participantName, incoming.getText());
                     room.broadcast(ProtocolCodec.encode(chatMessage));
                 } else {
                     System.out.println("Ignoring unexpected message type: " + incoming.getType());
@@ -74,8 +73,7 @@ public class ClientHandler implements Runnable {
         } finally {
             if (participant != null) {
                 room.removeParticipant(participant);
-                room.broadcast(ProtocolCodec.encode(
-                        new ChatMessage(MessageType.LEAVE, participant.getName(), "")));
+                room.broadcast(ProtocolCodec.encode(new ChatMessage(MessageType.LEAVE, participant.getName(), "")));
             }
             System.out.println("Client connection closed.");
         }

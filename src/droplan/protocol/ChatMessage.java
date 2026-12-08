@@ -16,7 +16,7 @@ public final class ChatMessage {
         this.sender = sender;
         this.text = text == null ? "" : text;
     }
-
+    
     public MessageType getType() {
         return type;
     }
