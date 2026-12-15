@@ -1,50 +1,87 @@
 package droplan.server;
 
+import droplan.database.ChatHistoryRepository;
+import droplan.database.DatabaseManager;
+import droplan.filetransfer.FileTransferServer;
+
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.sql.SQLException;
 
-public class RoomServer {
+public final class RoomServer implements AutoCloseable {
+    private volatile boolean running;
+    private ServerSocket serverSocket;
+    private ChatRoom room;
+    private Thread acceptThread;
+    private ChatHistoryRepository historyRepository;
+    private FileTransferServer fileTransferServer;
 
-    public static void main(String[] args) {
-        RoomServer roomServer = new RoomServer();
-        try {
-            roomServer.start(5050);
-        } catch (IOException e) {
-            System.err.println("Could not start server: " + e.getMessage());
-        }
-    }
+    public void start(int port) throws IOException, SQLException {
+        DatabaseManager.initialize();
+        ServerSocket listener = new ServerSocket(port);
+        ChatRoom hostedRoom = new ChatRoom();
 
-    public void start(int port) throws IOException {
-        ServerSocket serverSocket = new ServerSocket(port);
-        ChatRoom room = new ChatRoom();
+        serverSocket = listener;
+        room = hostedRoom;
+        historyRepository = new ChatHistoryRepository();
+        running = true;
+
+        fileTransferServer = new FileTransferServer(5051);
+        fileTransferServer.start();
 
         System.out.println("Room server listening on port " + port);
         System.out.println("Waiting for clients...");
 
-        Thread acceptThread = new Thread(
-                () -> acceptClients(serverSocket, room),
-                "room-accept-loop"
-        );
-
-        acceptThread.setDaemon(true);
+        acceptThread = new Thread(() -> acceptClients(listener, hostedRoom), "room-accept-loop");
         acceptThread.start();
     }
 
-    private void acceptClients(ServerSocket serverSocket, ChatRoom room) {
-        while (!serverSocket.isClosed()) {
+    private void acceptClients(ServerSocket listener, ChatRoom hostedRoom) {
+        while (running) {
             try {
-                // Waits here until a client connects.
-                Socket client = serverSocket.accept();
+                Socket client = listener.accept();
                 System.out.println("Accepted: " + client.getRemoteSocketAddress());
-
-                // Each client gets its own handler thread.
-                Thread clientHandler = new Thread(new ClientHandler(client, room));
-                clientHandler.start();
-
+                Thread handler = new Thread(
+                        new ClientHandler(client, hostedRoom, historyRepository),
+                        "client-handler-" + client.getPort());
+                handler.start();
             } catch (IOException e) {
-                System.err.println("Error accepting a client: " + e.getMessage());
+                if (running) {
+                    System.err.println("Server stopped accepting clients: " + e.getMessage());
+                }
                 break;
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        running = false;
+        ServerSocket listener = serverSocket;
+        if (listener != null) {
+            try {
+                listener.close();
+            } catch (IOException e) {
+                System.err.println("Could not close server socket: " + e.getMessage());
+            }
+        }
+
+        ChatRoom currentRoom = room;
+        if (currentRoom != null) {
+            currentRoom.closeParticipants();
+        }
+
+        if (fileTransferServer != null) {
+            fileTransferServer.stop();
+        }
+
+        Thread thread = acceptThread;
+        if (thread != null && thread != Thread.currentThread()) {
+            try {
+                thread.join(1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         }
     }

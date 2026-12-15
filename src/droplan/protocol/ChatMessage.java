@@ -16,7 +16,7 @@ public final class ChatMessage {
         this.sender = sender;
         this.text = text == null ? "" : text;
     }
-    
+
     public MessageType getType() {
         return type;
     }
@@ -31,6 +31,13 @@ public final class ChatMessage {
 
     @Override
     public String toString() {
-        return type + " from " + sender + ": " + text;
+        return switch (type) {
+            case CHAT -> sender.equals("SYSTEM") ? "[SYSTEM] " + text : sender + ": " + text;
+            case JOIN -> "* " + sender + " joined the room";
+            case LEAVE -> sender.equals("SYSTEM")
+                    ? "[SYSTEM] " + text
+                    : "* " + sender + " left the room";
+            case QUIT -> sender + " left the room";
+        };
     }
 }

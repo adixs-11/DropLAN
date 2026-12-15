@@ -1,5 +1,6 @@
 package droplan.server;
 
+import droplan.database.ChatHistoryRepository;
 import droplan.protocol.ChatMessage;
 import droplan.protocol.MessageType;
 import droplan.protocol.ProtocolCodec;
@@ -7,10 +8,16 @@ import droplan.protocol.ProtocolCodec;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class ChatRoom {
+public final class ChatRoom {
+    private final String roomId = UUID.randomUUID().toString();
     private final Set<Participant> participants = ConcurrentHashMap.newKeySet();
+
+    public String getRoomId() {
+        return roomId;
+    }
 
     public void addParticipant(Participant participant) {
         participants.add(participant);
@@ -31,34 +38,34 @@ public class ChatRoom {
         if (name == null || name.isBlank()) {
             return Optional.empty();
         }
-
-        Participant caseInsensitiveMatch = null;
-        for (Participant participant : participants) {
-            String participantName = participant.getName();
-            if (participantName.equals(name)) {
-                return Optional.of(participant);
-            }
-            if (caseInsensitiveMatch == null && participantName.equalsIgnoreCase(name)) {
-                caseInsensitiveMatch = participant;
-            }
-        }
-        return Optional.ofNullable(caseInsensitiveMatch);
+        return participants.stream()
+                .filter(p -> p.getName().equalsIgnoreCase(name))
+                .findFirst();
     }
 
-    public void broadcast(String message) {
+    public void broadcast(String encodedMessage) {
         for (Participant participant : participants) {
-            participant.getHandler().sendMessage(message);
+            participant.getHandler().sendMessage(encodedMessage);
         }
+    }
+
+    public void broadcast(ChatMessage message) {
+        broadcast(ProtocolCodec.encode(message));
     }
 
     public void sendToParticipant(Participant recipient, ChatMessage message) {
-        if (recipient == null || message == null) {
-            return;
+        if (recipient != null && message != null) {
+            recipient.getHandler().sendMessage(ProtocolCodec.encode(message));
         }
-        recipient.getHandler().sendMessage(ProtocolCodec.encode(message));
     }
 
     public void sendSystemMessage(Participant recipient, String text) {
         sendToParticipant(recipient, new ChatMessage(MessageType.CHAT, "SYSTEM", text));
+    }
+
+    public void closeParticipants() {
+        for (Participant participant : participants) {
+            participant.getHandler().closeConnection();
+        }
     }
 }

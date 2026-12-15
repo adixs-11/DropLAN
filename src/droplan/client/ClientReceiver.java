@@ -6,18 +6,18 @@ import droplan.protocol.ProtocolCodec;
 import java.io.BufferedReader;
 import java.io.IOException;
 
-public class ClientReceiver implements Runnable {
-    private final BufferedReader in;
+public final class ClientReceiver implements Runnable {
+    private final BufferedReader input;
 
-    public ClientReceiver(BufferedReader in) {
-        this.in = in;
+    public ClientReceiver(BufferedReader input) {
+        this.input = input;
     }
 
     @Override
     public void run() {
         try {
             String line;
-            while ((line = in.readLine()) != null) {
+            while ((line = input.readLine()) != null) {
                 try {
                     ChatMessage message = ProtocolCodec.decode(line);
                     System.out.println(message);
@@ -27,7 +27,7 @@ public class ClientReceiver implements Runnable {
             }
             System.out.println("Disconnected from server.");
         } catch (IOException e) {
-            System.err.println("Connection error: " + e.getMessage());
+            System.err.println("Connection ended: " + e.getMessage());
         }
     }
 }
